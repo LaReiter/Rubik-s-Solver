@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Solve any Rubiks Cube from two photos</title>
+<meta name="claude:search" content="A Rubik's Cube solver that works from two photos. Upload one photo of each opposite corner, check the colors on a 3D cube and tap any sticker to recolor it, then step through the solution one quarter turn at a time with left and right arrow buttons. Works for any standard 3x3 cube.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat+Brush&family=Rubik:wght@400;700;900&display=swap">
+<style>
+:root{color-scheme:light;--bg:#fff;--ink:#1B2433;--muted:#5C6676;--line:#D3D9E2;--accent:#2563EB;--fill:#1D4ED8;--on:#fff;--tint:#E5ECFD;--on-tint:#1850CC;--pink:#ff4fb0}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#26344D;--ink:#E8EDF5;--muted:#B9C3D3;--line:#50617F;--accent:#8AB1FF;--fill:#8AB1FF;--on:#0B111C;--tint:#3A4C6C;--on-tint:#C5D8FD}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#26344D;--ink:#E8EDF5;--muted:#B9C3D3;--line:#50617F;--accent:#8AB1FF;--fill:#8AB1FF;--on:#0B111C;--tint:#3A4C6C;--on-tint:#C5D8FD}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;height:100vh;height:100dvh;min-height:520px;background:var(--bg);color:var(--ink);font:16px/1.4 Rubik,system-ui,Arial,sans-serif;display:flex;flex-direction:column;align-items:center;padding:24px 16px;overflow-x:clip}
+/* Title: letters are cube stickers, folded around a corner like two faces of the cube */
+h1{--t:clamp(26px,min(8.2vw,7.5vh),64px);margin:0;font-weight:900;line-height:1;text-align:center;padding-bottom:calc(var(--t)*.1)}
+h1 small{display:block;font-size:calc(var(--t)*.5);font-weight:700;margin-bottom:calc(var(--t)*.36);transform:translateX(calc(var(--t)*1.01))}
+h1 span{display:inline-flex;vertical-align:top;background:#15171c;padding:calc(var(--t)*.05);transform:skewY(9deg);transform-origin:100% 0;border-radius:calc(var(--t)*.16) 0 0 calc(var(--t)*.16)}
+h1 span+span{margin-left:-1px;transform:skewY(-9deg);transform-origin:0 0;border-radius:0 calc(var(--t)*.16) calc(var(--t)*.16) 0}
+h1 b{width:calc(var(--t)*.94);height:calc(var(--t)*1.06);margin:calc(var(--t)*.035);border-radius:calc(var(--t)*.16);display:grid;place-items:center;font-size:calc(var(--t)*.78);font-weight:900;color:#fff}
+h1 span+span b{filter:brightness(.93)}
+.W{background:#fff}.Y{background:#ffd800}.O{background:#ff7a00}.R{background:#c4122f}.G{background:#008a40}.B{background:#0b4fc4}
+h1 .W,h1 .Y,h1 .O{color:#15171c}
+/* The note under the title, as if written with a brush pen */
+#hint{margin:12px 0 16px;min-height:1.1em;display:grid;place-items:center;text-align:center;text-wrap:balance;font:400 clamp(23px,6.2vw,34px)/1.1 "Caveat Brush","Segoe Print","Bradley Hand",cursive;transform:rotate(-1.2deg)}
+#stage{flex:1;min-height:0;width:100%;max-width:1120px;position:relative;display:grid;gap:8px}
+#photo,#view{position:relative;min-height:0;overflow:hidden}
+#view{overflow:visible}
+#stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#cube{touch-action:none;cursor:grab;outline-offset:-3px}
+#photo{border-radius:16px}
+#handles{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:move}
+#handles path{fill:none;stroke:var(--pink);stroke-width:3;stroke-linejoin:round}
+#handles circle{fill:var(--pink);fill-opacity:.35;stroke:#fff;stroke-width:3}
+[data-phase=photos] #photo,[data-phase=adjust] #view{display:none}
+[data-phase=check] #photo,[data-phase=solve] #photo{display:none}
+/* the phone in the how-to animation */
+#phone{position:absolute;inset:0;margin:auto;height:100%;aspect-ratio:3/4;max-width:100%;border:6px solid var(--ink);border-radius:28px;background:var(--tint)}
+#phone::after{content:"";position:absolute;left:50%;bottom:10px;width:30px;height:30px;margin-left:-15px;border-radius:50%;background:#fff;border:3px solid var(--ink)}
+#phone.snap::after{background:var(--pink)}
+#flash{position:absolute;inset:0;margin:auto;height:100%;aspect-ratio:3/4;max-width:100%;border-radius:28px;background:#fff;opacity:0;pointer-events:none}
+#fly{position:fixed;left:0;top:0;border-radius:16px;pointer-events:none;opacity:0;background:var(--tint);object-fit:contain}
+#tray{height:112px;display:grid;place-items:center;margin:8px 0 16px;width:100%}
+[data-phase=solve] #tray{height:24px}
+[data-phase=check] #tray,[data-phase=adjust] #tray{height:56px}
+#slots,#palette{display:flex;gap:16px}
+.slot{position:relative;width:112px;height:112px;border:2px dashed var(--on-tint);border-radius:16px;background:var(--tint);padding:0;overflow:hidden;display:block}
+.slot canvas,.slot img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.slot img{opacity:.45}
+.slot b{position:absolute;left:8px;top:6px;font-size:16px;color:var(--on-tint)}
+.slot svg{position:absolute;right:6px;bottom:6px;width:32px;height:32px;padding:6px;border-radius:50%;background:var(--fill);color:var(--on)}
+.slot.full{border-style:solid;border-color:var(--fill)}
+.slot.full b{color:#fff;text-shadow:0 0 4px #000,0 0 2px #000}
+.slot.due{border-color:var(--pink)}
+#palette{gap:8px}
+#palette button{width:44px;height:44px;border:2px solid #15171c;font-weight:700;font-size:16px;color:#fff}
+#palette .W,#palette .Y,#palette .O{color:#15171c}
+#palette[data-off] button{opacity:.35;cursor:default}
+#palette [aria-pressed=true]{outline:3px solid var(--ink);outline-offset:2px}
+#dots{display:flex;justify-content:center;gap:4px;width:100%;max-width:400px}
+#dots i{flex:0 1 6px;aspect-ratio:1;border-radius:50%;background:var(--line)}
+#dots i.on{background:var(--accent)}
+.pill{border-radius:999px;height:44px;width:auto;padding:0 24px;font:700 16px Rubik,system-ui,Arial,sans-serif;background:var(--tint);color:var(--on-tint)}
+nav{display:grid;grid-template-columns:1fr auto auto 1fr;align-items:center;width:100%;max-width:560px}
+#prev{grid-column:2;margin-right:24px}#next{grid-column:3}
+button{border:0;border-radius:50%;display:grid;place-items:center;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;font-family:inherit}
+nav button{width:72px;height:72px;background:var(--tint);color:var(--on-tint)}
+.box,nav .box{width:auto;height:48px;padding:0 16px;border:2px solid currentColor;border-radius:12px;background:var(--tint);color:var(--on-tint);font:700 16px/1.15 Rubik,system-ui,Arial,sans-serif;white-space:nowrap}
+#again{grid-column:1;justify-self:start}
+#reset{grid-column:4;grid-row:1;justify-self:end;margin-right:-40px}
+#again,#prev,#next{grid-row:2}
+@media(min-width:701px){#again,#prev,#next{grid-row:1}}
+@media(max-width:700px){#reset{grid-column:1/-1;justify-self:center;margin:0 0 16px}}
+@media(max-width:480px){nav #again{width:64px;height:60px;padding:0;white-space:normal}#hint{min-height:2.2em}}
+#next{background:var(--fill);color:var(--on)}
+button:focus-visible,#cube:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+nav button[aria-disabled=true]{opacity:.35;cursor:default}
+nav svg,.slot svg{fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+nav svg{width:32px;height:32px}
+@media(max-height:720px){body{padding-block:16px}nav #prev,nav #next{width:60px;height:60px}#tray{height:96px;margin:4px 0 12px}.slot{width:96px;height:96px}#hint{margin:8px 0 10px}}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+</style></head><body data-phase="photos">
+<h1 aria-label="Solving the Rubiks Cube"><small aria-hidden="true">Solving the</small><div aria-hidden="true"><span><b class="R">R</b><b class="Y">U</b><b class="B">B</b><b class="O">I</b><b class="G">K</b><b class="W">S</b></span><span><b class="B">C</b><b class="O">U</b><b class="R">B</b><b class="Y">E</b></span></div></h1>
+<p id="hint" aria-live="polite">Take two photos, from opposite corners</p>
+<main id="stage">
+  <div id="photo"><canvas id="pic" role="img" aria-label="Your photo of the cube"></canvas><svg id="handles" aria-hidden="true"></svg></div>
+  <div id="view"><div id="phone"></div><canvas id="cube" role="img" aria-label="Rubik's Cube"></canvas><div id="flash"></div></div>
+</main>
+<div id="tray">
+  <div id="slots"></div>
+  <div id="palette" role="group" aria-label="Sticker color"></div>
+  <button id="swap" class="pill">New photo</button>
+  <div id="dots" aria-hidden="true"></div>
+</div>
+<nav>
+<button id="again" class="box" hidden>New cube</button>
+<button id="prev" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
+<button id="reset" class="box" hidden>Reset orientation</button>
+<button id="next" aria-label="Next"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+</nav>
+<div class="sr" id="stickers" role="group" aria-label="Stickers"></div>
+<img id="fly" alt="" hidden>
+<input id="file" type="file" accept="image/*" multiple hidden aria-label="Photo of the cube">
+<script src="three.min.js"></script>
+<script src="model.js"></script>
+<script src="vision.js"></script>
+<script src="scene.js"></script>
+<script src="app.js"></script>
+</body></html>
